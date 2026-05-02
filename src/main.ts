@@ -17,6 +17,23 @@ if (isNaN(MACHINE_ID) || MACHINE_ID < 1) {
 	throw new Error(errorMessage);
 }
 
+function formatForMySQL(isoString: string) {
+  const date = new Date(isoString);
+
+// @ts-ignore
+  const pad = (n) => String(n).padStart(2, '0');
+
+  return (
+    date.getUTCFullYear() + '-' +
+    pad(date.getUTCMonth() + 1) + '-' +
+    pad(date.getUTCDate()) + ' ' +
+    pad(date.getUTCHours()) + ':' +
+    pad(date.getUTCMinutes()) + ':' +
+    pad(date.getUTCSeconds())
+  );
+}
+
+
 const ERROR_LOG_FILENAME: string = "error.log";
 const ERROR_LOG = path.resolve("./", ERROR_LOG_FILENAME);
 const COMMAND: string = config.get("command");
@@ -97,7 +114,7 @@ async function main() {
 				result.upload,
 				result.ping,
 				result.client.isp,
-				result.timestamp,
+				formatForMySQL(result.timestamp),
 				MACHINE_ID,
 				uuid,
 			];
