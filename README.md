@@ -26,10 +26,25 @@ Run `docker compose up -d --force-recreate` after changing `.env`. Use `docker c
 | `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Required MySQL settings |
 | `DB_PORT` | Defaults to `3306` |
 | `SPEEDTEST_MINUTE` | Minute past each hour (1–59), defaults to `7`. Zero is disallowed to avoid the top of the hour. |
+| `HC_PING_URL` | Optional full HTTPS success URL, e.g. `https://hc-ping.com/<your-check-uuid>`. Leave blank to disable. |
 | `LOG_LEVEL` | `trace`, `debug`, `info` (default), `warn`, `error`, or `fatal` |
 | `TZ` | Process time zone, defaults to UTC in the image |
 
 The app reads environment variables. Compose loads them from `.env`. Keep credentials private and single-quote passwords containing `$` or `#`. The old `config/local.json` is no longer read.
+
+## Healthchecks monitoring (optional)
+
+Create a separate Healthchecks check for each machine so one machine cannot mask another’s outage. Set the period to **1 hour**, allow **10 minutes of grace**, and enable alerts. Put the full private ping URL in that machine’s `.env` file.
+
+```dotenv
+HC_PING_URL=https://hc-ping.com/<your-check-uuid>
+```
+
+Replace the placeholder with your check UUID. Leave the variable blank or omit it to disable pings. Run `docker compose up -d --build --force-recreate` to apply the change.
+
+Scheduled and manual tests send one GET only after the speed test succeeds, MySQL confirms one inserted row without warnings, the commit succeeds, and the connection closes cleanly. If Tailscale goes down and MySQL becomes unreachable, the machine sends no ping. Recording a failed test or importing JSON never triggers a ping.
+
+The request times out after 10 seconds. A failed ping leaves the saved result intact and logs an error without the private URL. Check `docker compose logs --tail=50 speed-test` to investigate a missed ping.
 
 ## Open a shell or run commands
 

@@ -1,8 +1,7 @@
 import { loadConfig, type Config } from "./config.ts";
-import { saveFailure, saveResult, withDatabase } from "./database.ts";
+import { runTest } from "./run-test.ts";
 import { createLogger, errorCode } from "./logger.ts";
 import { schedule } from "./scheduler.ts";
-import { measure } from "./speedtest.ts";
 import { upload } from "./upload-json.ts";
 
 const mode = process.argv[2] ?? "once";
@@ -28,20 +27,8 @@ for (const event of ["SIGINT", "SIGTERM"] as const) {
 }
 
 async function runOnce() {
-	log.info("Starting speed test");
-	let result;
-	try {
-		result = await measure(signal);
-	} catch (error) {
-		if (signal.aborted) return;
-		const message = error instanceof Error ? error.message : "Speed test failed";
-		log.error({ reason: message }, "Speed test failed");
-		await withDatabase(config, db => saveFailure(db, config.machineId, message));
-		if (mode === "once") process.exitCode = 1;
-		return;
-	}
-	await withDatabase(config, db => saveResult(db, config.machineId, result));
-	log.info({ uuid: result.uuid }, "Saved speed test");
+	const success = await runTest(config, log, signal);
+	if (!success && mode === "once") process.exitCode = 1;
 }
 
 log.info({ mode, machine: config.machineId }, "Starting");

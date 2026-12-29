@@ -14,7 +14,7 @@ export async function withDatabase<T>(config: Config, work: (db: mysql.Connectio
 }
 
 export async function saveResult(db: mysql.Connection, machine: number, result: Measurement) {
-	await db.execute(
+	return db.execute<mysql.ResultSetHeader>(
 		`INSERT INTO test_results (download, upload, ping, isp, test_timestamp, from_machine, uuid)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		[result.download, result.upload, result.ping, result.isp, result.timestamp, machine, result.uuid],

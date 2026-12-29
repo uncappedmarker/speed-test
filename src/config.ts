@@ -16,12 +16,21 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
 		return value;
 	}
 
+	const pingUrl = env.HC_PING_URL?.trim() || undefined;
+	if (pingUrl) {
+		const url = URL.parse(pingUrl);
+		if (url?.protocol !== "https:" || url.username || url.password) {
+			throw new Error("HC_PING_URL must be an HTTPS URL without embedded credentials");
+		}
+	}
+
 	const level = env.LOG_LEVEL ?? "info";
 	if (!["trace", "debug", "info", "warn", "error", "fatal"].includes(level)) {
 		throw new Error("Invalid LOG_LEVEL");
 	}
 	return {
 		level: level as LogLevel,
+		pingUrl,
 		machineId: integer("MACHINE_ID"),
 		minute: integer("SPEEDTEST_MINUTE", 7, 59),
 		db: {
