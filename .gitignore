@@ -111,3 +111,7 @@ config/local*
 new/config/local.json
 error.log
 cron.log
+
+/dist/
+.env.*
+!.env.example

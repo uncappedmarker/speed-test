@@ -2,4 +2,4 @@
 package.json
 !*.js
 !*.jsx
-dist
+!/dist/**
