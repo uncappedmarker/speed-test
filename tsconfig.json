@@ -1,8 +1,9 @@
 {
   "compilerOptions": {
     "target": "ESNext",
-    "module": "ESNext",
-    "moduleResolution": "Node",
+    "module": "NodeNext",
+    "rewriteRelativeImportExtensions": true,
+    "types": ["node"],
     "outDir": "./dist",
     "rootDir": "./src",
     "strict": true,

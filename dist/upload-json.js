@@ -2,9 +2,10 @@
 import bunyan from "bunyan";
 const log = bunyan.createLogger({ name: "speed-test" });
 import mysql from "mysql2/promise";
-import fs from "fs";
-import { v4 as uuidv4 } from "uuid";
-import path from "path";
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { mysqlDateTime } from "./datetime.js";
 import config from "config";
 const MACHINE_ID = config.get("machine_id");
 // If the machine id isn't a number or is less than 1, throw an error and don't start
@@ -39,14 +40,11 @@ async function main() {
             console.error(`Failed to read or parse ${file}:`, err);
             continue;
         }
-        const uuid = data?.result?.id || uuidv4();
+        const uuid = data?.result?.id || randomUUID();
         // Check for existence
-        // @ts-ignore
         const [results] = await connection.execute("SELECT 1 FROM zamboni.test_results WHERE from_machine = ? AND uuid = ? LIMIT 1", [MACHINE_ID, uuid]);
         if (results.length > 0) {
-            console.log(
-            // @ts-ignore
-            `Entry already exists for machine_id=${MACHINE_ID}, uuid=${uuid}. Skipping ${file}`);
+            console.log(`Entry already exists for machine_id=${MACHINE_ID}, uuid=${uuid}. Skipping ${file}`);
             fs.unlinkSync(filePath);
             continue;
         }
@@ -58,39 +56,29 @@ async function main() {
                     upload,
                     ping,
                     isp,
-                    timestamp,
+                    test_timestamp,
                     from_machine,
 					uuid
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?)
             `;
             const values = [
-                // @ts-ignore
                 data.download.bandwidth,
-                // @ts-ignore
                 data.upload.bandwidth,
-                // @ts-ignore
                 data.ping.latency,
-                // @ts-ignore
                 data.isp,
-                // @ts-ignore
-                data.timestamp,
-                // @ts-ignore
+                mysqlDateTime(new Date(data.timestamp)),
                 MACHINE_ID,
-                // @ts-ignore
                 uuid,
             ];
-            // @ts-ignore
             await connection.execute(insertQuery, values);
             console.log(`Inserted ${file}`);
-            // @ts-ignore
-            await fs.unlinkSync(filePath);
+            fs.unlinkSync(filePath);
         }
         catch (err) {
             console.error(`Failed to insert ${file}:`, err);
         }
     }
-    // @ts-ignore
     await connection.end();
 }
 main().catch((err) => {
