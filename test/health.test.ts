@@ -32,7 +32,10 @@ for (const scenario of [
 		t.mock.method(mysql, "createConnection", async () => {
 			step("connect");
 			return {
-				async execute(sql: string) {
+				async execute(sql: string, values: unknown[]) {
+					if (sql.includes("test_results")) {
+						assert.deepEqual(values.slice(0, 3), ["12345678.346", "987654.321", "3.000"]);
+					}
 					step(sql.includes("test_failures") ? "failure record" : "insert");
 					return [{
 						affectedRows: scenario === "no rows" ? 0 : 1,
@@ -59,7 +62,7 @@ for (const scenario of [
 		});
 		const task = runTest(config, log, controller.signal, async () => {
 			if (scenario === "test failure") throw new Error("failed");
-			return { uuid: "id", isp: "ISP", timestamp: "2026-12-29 17:51:51", download: 1, upload: 2, ping: 3 };
+			return { uuid: "id", isp: "ISP", timestamp: "2026-12-29 17:51:51", download: 12345678.34567, upload: 987654.32109, ping: 3 };
 		});
 		if (["connect", "insert", "commit", "end"].includes(scenario)) {
 			await assert.rejects(task, { message: scenario });

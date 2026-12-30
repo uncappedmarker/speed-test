@@ -17,7 +17,16 @@ export async function saveResult(db: mysql.Connection, machine: number, result: 
 	return db.execute<mysql.ResultSetHeader>(
 		`INSERT INTO test_results (download, upload, ping, isp, test_timestamp, from_machine, uuid)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		[result.download, result.upload, result.ping, result.isp, result.timestamp, machine, result.uuid],
+		[
+			// Bind exact decimal strings matching test_results DECIMAL(40,3).
+			result.download.toFixed(3),
+			result.upload.toFixed(3),
+			result.ping.toFixed(3),
+			result.isp,
+			result.timestamp,
+			machine,
+			result.uuid,
+		],
 	);
 }
 

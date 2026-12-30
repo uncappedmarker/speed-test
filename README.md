@@ -68,7 +68,7 @@ docker compose run --rm speed-test once
 docker compose run --rm -v "$PWD/tests:/app/tests" speed-test upload
 ```
 
-Upload reads Ookla JSON files from `tests/` and preserves raw bandwidth values. It **deletes imported files and confirmed duplicates** by machine ID and result UUID. Failed files remain for retry. The container user (UID 1000) needs write access to the directory.
+Upload reads Ookla JSON files from `tests/` and preserves the original bandwidth units. Live tests and imports round download, upload and ping to three decimal places to match MySQL `DECIMAL(40,3)`. It **deletes imported files and confirmed duplicates** by machine ID and result UUID. Failed files remain for retry. The container user (UID 1000) needs write access to the directory.
 
 ## Run without Docker
 
