@@ -19,7 +19,7 @@ test("optional ping URL is validated without exposing it", () => {
 
 for (const scenario of [
 	"success", "disabled", "test failure", "connect", "insert", "commit", "end",
-	"warning", "no rows", "aborted", "HTTP error", "network error",
+	"warning", "diagnostics unavailable", "no rows", "aborted", "HTTP error", "network error",
 ]) {
 	test(`success ping: ${scenario}`, async t => {
 		const events: string[] = [];
@@ -36,8 +36,13 @@ for (const scenario of [
 					step(sql.includes("test_failures") ? "failure record" : "insert");
 					return [{
 						affectedRows: scenario === "no rows" ? 0 : 1,
-						warningStatus: scenario === "warning" ? 1 : 0,
+						warningStatus: ["warning", "diagnostics unavailable"].includes(scenario) ? 2 : 0,
 					}];
+				},
+				async query(sql: string) {
+					step(sql);
+					if (scenario === "diagnostics unavailable") throw new Error("unavailable");
+					return [[{ Level: "Note", Code: 1265, Message: "Data truncated for column 'download' at row 1" }]];
 				},
 				async commit() { step("commit"); },
 				async end() {
@@ -46,6 +51,7 @@ for (const scenario of [
 				},
 			};
 		});
+		const warnings = t.mock.method(log, "warn", () => {});
 		const ping = t.mock.method(globalThis, "fetch", async (target: string) => {
 			events.push(target);
 			if (scenario === "network error") throw new Error("unreachable");
@@ -64,6 +70,14 @@ for (const scenario of [
 			assert.deepEqual(events, ["connect", "insert", "commit", "end", url]);
 		} else {
 			assert.equal(ping.mock.callCount(), 0);
+		}
+		if (["warning", "diagnostics unavailable"].includes(scenario)) {
+			assert.deepEqual(events, ["connect", "insert", "SHOW WARNINGS LIMIT 10", "commit", "end"]);
+			if (scenario === "warning") {
+				assert.deepEqual(warnings.mock.calls[0].arguments[0], {
+					details: [{ level: "Note", code: 1265, column: "download" }],
+				});
+			}
 		}
 		if (scenario === "test failure") assert.ok(events.includes("failure record"));
 	});

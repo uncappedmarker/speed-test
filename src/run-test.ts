@@ -1,3 +1,4 @@
+import type { RowDataPacket } from "mysql2";
 import type Logger from "bunyan";
 import type { Config } from "./config.ts";
 import { saveFailure, saveResult, withDatabase } from "./database.ts";
@@ -18,6 +19,21 @@ export async function runTest(config: Config, log: Logger, signal: AbortSignal, 
 
 	const [insert] = await withDatabase(config, async db => {
 		const response = await saveResult(db, config.machineId, result);
+		// Read diagnostics on the insert session before COMMIT replaces them.
+		if (response[0].warningStatus > 0) {
+			try {
+				const [rows] = await db.query<RowDataPacket[]>("SHOW WARNINGS LIMIT 10");
+				// Raw warning messages can contain values from the inserted row.
+				const details = rows.map(row => ({
+					level: row.Level,
+					code: row.Code,
+					column: /column '([a-z0-9_]+)'/i.exec(row.Message)?.[1],
+				}));
+				log.warn({ details }, "MySQL insert diagnostics");
+			} catch {
+				log.warn("Could not read MySQL insert diagnostics");
+			}
+		}
 		// Require acknowledgement even when the server disables autocommit.
 		await db.commit();
 		return response;
