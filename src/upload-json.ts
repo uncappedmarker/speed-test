@@ -1,110 +1,32 @@
-// To be run with a cron job
-import bunyan from "bunyan";
-const log = bunyan.createLogger({ name: "speed-test" });
-import mysql from "mysql2/promise";
-import fs from "node:fs";
-import { randomUUID } from "node:crypto";
-import path from "node:path";
-import { mysqlDateTime } from "./datetime.ts";
-import type { TestResult } from "./types/tests.js";
+import { readdir, readFile, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import type { RowDataPacket } from "mysql2";
+import type Logger from "bunyan";
+import type { Config } from "./config.ts";
+import { saveResult, withDatabase } from "./database.ts";
+import { errorCode } from "./logger.ts";
+import { parseResult } from "./speedtest.ts";
 
-import config from "config";
-const MACHINE_ID: number = config.get("machine_id");
-// If the machine id isn't a number or is less than 1, throw an error and don't start
-if (isNaN(MACHINE_ID) || MACHINE_ID < 1) {
-	const errorMessage = `Machine ID is not a number or is less than 1: ${MACHINE_ID}`;
-	log.error(errorMessage);
-	throw new Error(errorMessage);
-}
-
-const DB_CONFIG: {
-	user: string;
-	host: string;
-	database: string;
-	password: string;
-	port: number;
-} = config.get("db");
-
-async function createConnection(): Promise<mysql.Connection> {
-	const connection = await mysql.createConnection(DB_CONFIG);
-	return connection;
-}
-
-const TESTS_DIR = path.resolve("./tests");
-
-if (!fs.existsSync(TESTS_DIR)) {
-	log.error(`Tests directory does not exist: ${TESTS_DIR}`);
-	process.exit(1);
-}
-
-async function main() {
-	const connection = await createConnection();
-
-	const files = fs.readdirSync(TESTS_DIR);
-
-	for (const file of files) {
-		if (!file.endsWith(".json")) continue;
-
-		const filePath = path.join(TESTS_DIR, file);
-		let data: TestResult;
-		try {
-			const content = fs.readFileSync(filePath, "utf-8");
-			data = JSON.parse(content);
-		} catch (err) {
-			console.error(`Failed to read or parse ${file}:`, err);
-			continue;
+export async function upload(config: Config, log: Logger, signal: AbortSignal) {
+	const files = (await readdir("tests")).filter(file => file.endsWith(".json"));
+	if (!files.length) return;
+	await withDatabase(config, async db => {
+		for (const file of files) {
+			if (signal.aborted) break;
+			const path = join("tests", file);
+			try {
+				const result = parseResult(await readFile(path, "utf8"), true);
+				const [rows] = await db.execute<RowDataPacket[]>(
+					"SELECT 1 FROM test_results WHERE from_machine = ? AND uuid = ? LIMIT 1",
+					[config.machineId, result.uuid],
+				);
+				if (!rows.length) await saveResult(db, config.machineId, result);
+				await unlink(path);
+				log.info({ file }, rows.length ? "Skipped duplicate" : "Imported");
+			} catch (error) {
+				log.error({ file, code: errorCode(error) }, "Import failed");
+				process.exitCode = 1;
+			}
 		}
-
-		const uuid = data?.result?.id || randomUUID();
-
-		// Check for existence
-		const [results] = await connection.execute<mysql.RowDataPacket[]>(
-			"SELECT 1 FROM zamboni.test_results WHERE from_machine = ? AND uuid = ? LIMIT 1",
-			[MACHINE_ID, uuid]
-		);
-
-		if (results.length > 0) {
-			console.log(
-				`Entry already exists for machine_id=${MACHINE_ID}, uuid=${uuid}. Skipping ${file}`
-			);
-			fs.unlinkSync(filePath);
-			continue;
-		}
-
-		// Use the same insert query as main.ts (adjust columns as needed)
-		try {
-			const insertQuery = `
-                INSERT INTO zamboni.test_results (
-                    download,
-                    upload,
-                    ping,
-                    isp,
-                    test_timestamp,
-                    from_machine,
-					uuid
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            `;
-			const values = [
-				data.download.bandwidth,
-				data.upload.bandwidth,
-				data.ping.latency,
-				data.isp,
-				mysqlDateTime(new Date(data.timestamp)),
-				MACHINE_ID,
-				uuid,
-			];
-			await connection.execute(insertQuery, values);
-			console.log(`Inserted ${file}`);
-			fs.unlinkSync(filePath);
-		} catch (err) {
-			console.error(`Failed to insert ${file}:`, err);
-		}
-	}
-	await connection.end();
+	});
 }
-
-main().catch((err) => {
-	console.error("Fatal error:", err);
-	process.exit(1);
-});
